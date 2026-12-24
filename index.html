@@ -253,6 +253,27 @@ ready(function(){
 });
 })();
 </script><!--RWTV-FIN-->
+<script data-cfasync="false">
+(function(){
+var P=CanvasRenderingContext2D.prototype;
+if(!P.roundRect)P.roundRect=function(x,y,w,h){this.rect(x,y,w,h);};
+if(!Object.hasOwn)Object.hasOwn=function(o,k){return Object.prototype.hasOwnProperty.call(o,k);};
+if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{value:function(i){i=Math.trunc(i)||0;return this[i<0?this.length+i:i];}});
+if(/TV|Tizen|Web0S|webOS|AFT|BRAVIA/i.test(navigator.userAgent)){
+  var g=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(t,a){if(t==='webgl2'&&a)a.antialias=true;return g.call(this,t,a);};
+}
+var s=document.createElement('style');
+s.textContent='#menu,#hud,#hurt,#touch,#over,.rwtv{top:0;right:0;bottom:0;left:0}';
+document.head.appendChild(s);
+if(!('noModule' in document.createElement('script'))||!window.WebGL2RenderingContext){
+  document.addEventListener('DOMContentLoaded',function(){var d=document.getElementById('err');d.style.display='block';d.textContent='Le navigateur de cette télé est trop ancien pour le jeu. Branche un ordinateur en HDMI.';});
+}else if(!(HTMLScriptElement.supports&&HTMLScriptElement.supports('importmap'))){
+  window.addEventListener('error',function(e){if(/module specifier/i.test(e.message||''))e.stopImmediatePropagation();},true);
+  var m=document.createElement('script');m.async=true;m.src='https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js';document.head.appendChild(m);
+}
+})();
+</script>
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:#0c0d10;color:#f3ede2;font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
