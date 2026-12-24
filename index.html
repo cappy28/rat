@@ -1790,6 +1790,292 @@ addEventListener('pagehide',()=>{if(NET.peer)NET.peer.destroy();});
 /* ---------- Poussière dans la lumière de la maison ---------- */
 {const n=220,p=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=R(-57,57);p[i*3+1]=R(1,23);p[i*3+2]=R(-177,-93);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));const d=new THREE.Points(g,new THREE.PointsMaterial({size:.09,color:0xffe3b0,transparent:true,opacity:.45,depthWrite:false}));d.onBeforeRender=()=>{d.position.set(Math.sin(T*.13)*1.2,Math.sin(T*.19)*.6,Math.cos(T*.11)*1.2);};scene.add(d);}
 
+/* ================= BLOC TÉLÉ LG + NOËL : DÉBUT =================
+   À coller dans index.html, juste AU-DESSUS de la ligne :
+   buildRat();syncFamily();setupRender();refresh();              */
+const IS_TV=/TV|Tizen|Web0S|webOS|AFT|BRAVIA/i.test(navigator.userAgent);
+if(opt.noel===undefined)opt.noel=true;
+if(IS_TV&&!opt.tvSet){opt.q=3;opt.tvSet=1;}
+saveOpt();
+
+/* ---------- Décor fixe regroupé : même image, beaucoup moins de travail ---------- */
+{
+  const keep=new Set([board,sky,grass]),live=new Set(cars.map(c=>c.m)),lots=new Map(),shared={};
+  scene.updateMatrixWorld(true);
+  const take=m=>{
+    if(!m.isMesh||m.isInstancedMesh||keep.has(m)||!m.visible||Array.isArray(m.material)||m.material.vertexColors)return;
+    const a=m.material,e=m.matrixWorld.elements,x=e[12],z=e[14];
+    const flat=a.type==='MeshStandardMaterial'&&!a.map&&!a.transparent&&a.side===THREE.FrontSide&&a.emissive.getHex()===0;
+    const skin=flat?'p'+a.roughness.toFixed(2)+'/'+a.metalness.toFixed(2):a.uuid;
+    const zone=Math.abs(x)<62&&z<-88&&z>-182?'maison':Math.floor(x/120)+','+Math.floor(z/120);
+    const k=[skin,m.castShadow,m.receiveShadow,zone].join('|');
+    if(!lots.has(k))lots.set(k,{flat,skin,list:[]});
+    lots.get(k).list.push(m);
+  };
+  for(const o of scene.children){
+    if(o.isMesh)take(o);
+    else if(o.userData.wheels&&!live.has(o))o.traverse(take); // voitures garées
+  }
+  const v=new THREE.Vector3(),nm=new THREE.Matrix3();
+  lots.forEach(({flat,skin,list})=>{
+    if(list.length<2)return;
+    let nv=0,ni=0;
+    for(const m of list){const g=m.geometry;nv+=g.attributes.position.count;ni+=g.index?g.index.count:g.attributes.position.count;}
+    const P=new Float32Array(nv*3),N=new Float32Array(nv*3),U=new Float32Array(nv*2),C=flat?new Float32Array(nv*3):null,I=new Uint32Array(ni);
+    let a=0,b=0;
+    for(const m of list){
+      const g=m.geometry,p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv,q=m.material.color;nm.getNormalMatrix(m.matrixWorld);
+      for(let i=0;i<p.count;i++){
+        const j=a+i;
+        v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);P[j*3]=v.x;P[j*3+1]=v.y;P[j*3+2]=v.z;
+        v.fromBufferAttribute(n,i).applyMatrix3(nm).normalize();N[j*3]=v.x;N[j*3+1]=v.y;N[j*3+2]=v.z;
+        if(u){U[j*2]=u.getX(i);U[j*2+1]=u.getY(i);}
+        if(C){C[j*3]=q.r;C[j*3+1]=q.g;C[j*3+2]=q.b;}
+      }
+      if(g.index)for(let i=0;i<g.index.count;i++)I[b++]=a+g.index.getX(i);
+      else for(let i=0;i<p.count;i++)I[b++]=a+i;
+      a+=p.count;
+    }
+    const g=new THREE.BufferGeometry(),f=list[0];
+    g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(N,3));g.setAttribute('uv',new THREE.BufferAttribute(U,2));
+    if(C)g.setAttribute('color',new THREE.BufferAttribute(C,3));
+    g.setIndex(new THREE.BufferAttribute(I,1));
+    let mat=f.material;
+    if(flat)mat=shared[skin]||(shared[skin]=plain(0xffffff,f.material.roughness,f.material.metalness,{vertexColors:true}));
+    const r=new THREE.Mesh(g,mat);r.castShadow=f.castShadow;r.receiveShadow=f.receiveShadow;
+    for(const m of list)m.parent.remove(m);
+    scene.add(r);
+  });
+}
+
+/* ---------- Mode Télé LG ---------- */
+skyMat.fragmentShader=skyMat.fragmentShader.replace('gl_FragColor=vec4(c,1.);}','gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}');
+if(IS_TV)skyMat.fragmentShader=skyMat.fragmentShader.replace('i<5','i<3');
+skyMat.needsUpdate=true;
+{
+  const s=document.createElement('style');
+  s.textContent='body.tvm::after{content:"";position:fixed;top:0;right:0;bottom:0;left:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(4,6,16,.5) 100%)}'+
+  'body.tvm #bars{left:36px;top:30px;width:250px;font-size:19px}body.tvm .bar{height:11px}body.tvm #info{right:36px;top:30px;font-size:20px}body.tvm #info b{font-size:32px}'+
+  'body.tvm #goal{top:28px;font-size:22px}body.tvm #prompt{font-size:23px}body.tvm #msg{font-size:32px}body.tvm #map{left:36px;bottom:32px;width:190px;height:190px}body.tvm #eye{top:130px;font-size:18px}'+
+  'body.tvm #team{right:36px!important;top:200px!important;font-size:19px!important}'+
+  '#xg{position:absolute;left:50%;top:62px;transform:translateX(-50%);font-size:14px;color:#ffe2a0;white-space:nowrap}body.tvm #xg{top:92px;font-size:20px}';
+  document.head.appendChild(s);
+  const q=$('oQ'),o=document.createElement('option');o.value='3';o.textContent='Télé LG (léger et beau)';
+  if(IS_TV)q.querySelector('option[value="0"]').remove();
+  q.insertBefore(o,q.firstChild);
+  if(IS_TV&&+opt.q===0)opt.q=3;
+  q.value=String(opt.q);
+  // sur une télé, on garde ce mode quand la manette se connecte
+  document.addEventListener('change',e=>{if(IS_TV&&e.target===q&&(q.value===''||q.value==='0'))q.value='3';},true);
+}
+const lampHalo=new THREE.SpriteMaterial({map:glowT,color:0xffc070,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0,fog:false});
+const halos=streetLamps.map(p=>{const s=new THREE.Sprite(lampHalo);s.position.set(p[0],p[1],p[2]);s.scale.setScalar(20);s.visible=false;scene.add(s);return s;});
+const ROOMS=roomL.map(l=>l.position.clone());
+let tvK=1,tvN=0,tvT0=performance.now(),tvLast=tvT0,tvF=0;
+const isTvMode=()=>+opt.q===3;
+const tvPixels=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio||1,1280/innerWidth)*tvK);renderer.setSize(innerWidth,innerHeight,false);};
+const setupBase=setupRender;
+setupRender=function(){
+  const tv=isTvMode();document.body.classList.toggle('tvm',tv);
+  roomL.forEach((l,i)=>{l.visible=!tv||i<2;l.position.copy(ROOMS[i]);});lampL[1].visible=!tv;halos.forEach(s=>s.visible=tv);
+  renderer.shadowMap.autoUpdate=!tv;renderer.shadowMap.needsUpdate=true;
+  renderer.shadowMap.type=tv?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
+  if(!tv){if(composer&&composer.direct)composer=null;family.forEach(f=>f.m.visible=true);setupBase();return;}
+  if(composer&&!composer.direct){composer.renderTarget1.dispose();composer.renderTarget2.dispose();}
+  if(bloom){bloom.dispose();bloom=null;}
+  tvPixels();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  if(sunL.shadow.mapSize.x!==1024){sunL.shadow.mapSize.set(1024,1024);if(sunL.shadow.map){sunL.shadow.map.dispose();sunL.shadow.map=null;}}
+  grass.count=7000;
+  // rendu direct : pas d'effets plein écran, l'ambiance vient des halos et du vignettage
+  composer={direct:true,render(){renderer.render(scene,camera);}};
+  grade={uniforms:{t:{value:0},sn:{value:0},dz:{value:0}}};
+};
+function tvTick(now){
+  if((tvF++)%3===0)renderer.shadowMap.needsUpdate=true;
+  lampHalo.opacity=nightK*.55;
+  const o=ROOMS.slice().sort((a,b)=>a.distanceToSquared(rat.m.position)-b.distanceToSquared(rat.m.position));
+  roomL[0].position.copy(o[0]);roomL[1].position.copy(o[1]);
+  family.forEach(f=>f.m.visible=Math.hypot(f.x-camera.position.x,f.z-camera.position.z)<75);
+  // la netteté s'adapte toute seule à la puissance de la télé
+  if(now-tvLast>500){tvN=0;tvT0=now;}
+  tvLast=now;tvN++;
+  if(now-tvT0>2500){
+    const fps=tvN*1000/(now-tvT0),old=tvK;tvN=0;tvT0=now;
+    if(fps<28)tvK=Math.max(.55,tvK-.1);else if(fps>52)tvK=Math.min(1,tvK+.05);
+    if(tvK!==old)tvPixels();
+  }
+}
+
+/* ---------- Noël : neige sur le décor ---------- */
+const snowU={value:0};
+function snowy(mat,amt){
+  const base=mat.onBeforeCompile;
+  mat.onBeforeCompile=function(s,r){
+    base.call(mat,s,r);s.uniforms.uSnow=snowU;s.uniforms.uAmt={value:amt};
+    s.vertexShader='varying vec4 vSnow;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSnow=vec4((modelMatrix*vec4(transformed,1.)).xyz,normalize(mat3(modelMatrix)*objectNormal).y);');
+    s.fragmentShader='varying vec4 vSnow;uniform float uSnow,uAmt;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat pat=.5+.5*sin(vSnow.x*.21+sin(vSnow.z*.17)*2.)*sin(vSnow.z*.23+sin(vSnow.x*.13)*2.);\nfloat snk=uSnow*smoothstep(.35,.75,vSnow.w)*clamp(uAmt+(pat-.5)*.7,0.,1.);\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.86,.95),snk);');
+  };
+  mat.customProgramCacheKey=()=>'neige-'+mat.uuid;mat.needsUpdate=true;
+}
+snowy(M.soil,.95);snowy(M.roof,.95);snowy(M.pave,.6);snowy(M.asphalt,.16);snowy(grassMat,.6);
+
+/* ---------- Noël : décorations ---------- */
+const noelG=new THREE.Group();scene.add(noelG);
+const snowM=plain(0xe9f0f8,.95),redM=plain(0xb3141c,.85),furW=plain(0xf4f1ea,1),goldM=plain(0xe0b040,.25,.9),pineM=plain(0x1f4a2a,.9);
+const noelCols=[],noelCells=[];
+const noelCol=(x,y,z,w,h,d,o)=>{const c=col(x,y,z,w,h,d,o);addHash(c);noelCols.push(c);};
+// neige posée sur le muret, le carton, les poubelles et la cheminée
+[[52.6,.5,3.2,-62,5.3,-64],[112.6,.5,3.2,32,5.3,-64],[18.5,.35,9.7,0,8.55,92.4],[6.8,.4,7.2,26,11.3,56],[6.8,.4,7.2,34,11.3,56],[9.8,.7,9.8,34,55.4,-150]].forEach(q=>deco(q[0],q[1],q[2],snowM,q[3],q[4],q[5],noelG));
+
+function gift(size,color,x,y,z,parent){
+  const g=new THREE.Group(),p=plain(color,.45),h=size*.8;g.position.set(x,y,z);parent.add(g);
+  deco(size,h,size,p,0,0,0,g);deco(size*1.02,h*1.02,size*.16,goldM,0,0,0,g);deco(size*.16,h*1.02,size*1.02,goldM,0,0,0,g);
+  for(const s of[-1,1]){const t=mesh(new THREE.TorusGeometry(size*.16,size*.045,6,16),goldM,s*size*.15,h+size*.12,0,g);t.rotation.z=s*.5;}
+  return g;
+}
+const TX=-6,TZ=-96.5;
+{ // grand sapin du salon, visible depuis la rue
+  cyl(.5,.7,4,M.bark,TX,0,TZ,noelG,12);cyl(1.7,1.3,1.8,redM,TX,.06,TZ,noelG,20);
+  const n=850,im=new THREE.InstancedMesh(new THREE.ConeGeometry(.36,1,5),plain(0xffffff,.95),n),o=new THREE.Object3D(),up=new THREE.Vector3(0,1,0),d=new THREE.Vector3(),c=new THREE.Color();
+  for(let i=0;i<n;i++){
+    const y=2.8+15.8*Math.pow(i/n,1.25),r=((19.2-y)/16.4*4.5+.15)*R(.78,1.05),a=i*2.39996;
+    d.set(Math.cos(a),-.28,Math.sin(a)).normalize();
+    o.position.set(TX+d.x*r/2,y+d.y*r/2,TZ+d.z*r/2);o.quaternion.setFromUnitVectors(up,d);o.scale.set(1,r,1);o.updateMatrix();
+    im.setMatrixAt(i,o.matrix);im.setColorAt(i,c.setHSL(R(.36,.41),R(.35,.55),R(.11,.21)));
+  }
+  im.castShadow=im.receiveShadow=true;noelG.add(im);
+  const bn=46,b=new THREE.InstancedMesh(new THREE.SphereGeometry(.36,16,12),plain(0xffffff,.18,.65),bn);
+  for(let i=0;i<bn;i++){
+    const y=3+14*(i/bn),r=(19.2-y)/16.4*4.5*.95,a=i*2.1;
+    o.position.set(TX+Math.cos(a)*r,y-r*.28,TZ+Math.sin(a)*r);o.quaternion.identity();o.scale.setScalar(R(.8,1.2));o.updateMatrix();
+    b.setMatrixAt(i,o.matrix);b.setColorAt(i,c.set(pick([0xc01824,0xe0b040,0x2b5fae,0xe8e8ee])));
+  }
+  b.castShadow=true;noelG.add(b);
+  // étoile
+  const s=new THREE.Shape();for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=i%2?.55:1.3;i?s.lineTo(Math.cos(a)*r,Math.sin(a)*r):s.moveTo(Math.cos(a)*r,Math.sin(a)*r);}s.closePath();
+  mesh(new THREE.ExtrudeGeometry(s,{depth:.25,bevelEnabled:true,bevelSize:.06,bevelThickness:.08}),plain(0xffd060,.3,.4,{emissive:0xffb020,emissiveIntensity:1.6}),TX,19.8,TZ-.12,noelG);
+  [[1.8,0x9c1f2c,-9,-93.5],[1.4,0x24538c,-3,-100.2],[1.6,0x2d6b41,-9.6,-98.4],[1.1,0xe5dfd2,-2.6,-93.2]].forEach(q=>{gift(q[0],q[1],q[2],.07,q[3],noelG).rotation.y=R(1.5);});
+  noelCol(TX,0,TZ,2.4,2.6,2.4,{climb:false});noelCol(TX,3,TZ,5.4,7,5.4,{see:false});
+  for(let k=0;k<gridB.length;k++)if(!gridB[k]&&Math.hypot(cx(k%NX)-TX,cz((k/NX)|0)-TZ)<5.2)noelCells.push(k);
+}
+{ // bonhomme de neige du jardin
+  const x=14,z=-78;ball(3.6,snowM,x,3,z,noelG,26);ball(2.6,snowM,x,7.6,z,noelG,24);ball(1.8,snowM,x,11,z,noelG,22);
+  const nez=mesh(new THREE.ConeGeometry(.3,1.9,12),plain(0xe07a20,.7),x,11,z+2.5,noelG);nez.rotation.x=Math.PI/2;
+  for(const s of[-1,1]){
+    ball(.22,M.black,x+s*.65,11.6,z+1.58,noelG,10);
+    const br=cyl(.12,.2,5,M.bark,0,0,0,noelG,7);br.position.set(x+s*4,8.8,z);br.rotation.z=-s*1.05;
+  }
+  for(let i=0;i<3;i++)ball(.25,M.black,x,6.6+i*.95,z+2.42-(i===1?-.18:0),noelG,10);
+  for(let i=-2;i<=2;i++)ball(.12,M.black,x+i*.3,10.25+Math.abs(i)*.1,z+1.68,noelG,8);
+  const ec=mesh(new THREE.TorusGeometry(1.6,.42,10,28),redM,x,9.5,z,noelG);ec.rotation.x=Math.PI/2;deco(.8,2.8,.3,redM,x+1,6.8,z+2.5,noelG);
+  cyl(2.1,2.1,.25,M.black,x,12.3,z,noelG,26);cyl(1.3,1.35,2.3,M.black,x,12.5,z,noelG,26);cyl(1.38,1.38,.45,redM,x,12.6,z,noelG,26);
+  noelCol(x,0,z,5.6,12,5.6,{climb:false});
+}
+{ // couronne sur la porte
+  const t=mesh(new THREE.TorusGeometry(1.7,.45,10,30),pineM,-30,14.5,-88.9,noelG);t.scale.z=.8;
+  for(let i=0;i<10;i++){const a=i/10*Math.PI*2;ball(.2,i%2?redM:goldM,-30+Math.cos(a)*1.7,14.5+Math.sin(a)*1.7,-88.45,noelG,10);}
+  for(const s of[-1,1]){const r=deco(1,.5,.2,redM,-30+s*.5,12.5,-88.4,noelG);r.rotation.z=s*.4;}
+}
+// guirlandes : trois groupes qui scintillent en décalé, avec un halo doux
+const bulbSets=[];
+{
+  const pts=[];
+  for(let x=-63;x<=63;x+=3)pts.push([x,24.6-.6*Math.abs(Math.sin(x*.26)),-83.5]);
+  for(let y=2;y<=22;y+=2.5)for(const x of[-36.4,-23.6])pts.push([x,y,-88.4]);
+  for(let x=-86;x<=86;x+=4)if(x<-36||x>-24)pts.push([x,6.05,-62.6]);
+  for(const x of[-70,55])for(let z=-45;z<=45;z+=3)pts.push([x,43-7*(1-(z/45)**2),z]);
+  for(let x=-9;x<=9;x+=1.5)pts.push([x,8.9,87.4]);
+  for(let i=0;i<96;i++){const k=i/96,y=3.2+k*15,r=(19.2-y)/16.4*4.5+.15,a=k*34;pts.push([TX+Math.cos(a)*r,y-r*.2,TZ+Math.sin(a)*r,.55]);}
+  const PAL=[0xff3326,0xffb638,0x3cff70,0x4aa0ff],o=new THREE.Object3D(),c=new THREE.Color(),geo=new THREE.SphereGeometry(.27,8,6);
+  for(let g=0;g<3;g++){
+    const l=pts.filter((_,i)=>i%3===g),m=new THREE.MeshBasicMaterial({fog:false}),im=new THREE.InstancedMesh(geo,m,l.length),P=[],C=[];
+    l.forEach((q,i)=>{o.position.set(q[0],q[1],q[2]);o.scale.setScalar(q[3]||1);o.updateMatrix();im.setMatrixAt(i,o.matrix);c.set(PAL[(i+g)%4]);im.setColorAt(i,c);P.push(q[0],q[1],q[2]);C.push(c.r,c.g,c.b);});
+    noelG.add(im);
+    const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));hg.setAttribute('color',new THREE.Float32BufferAttribute(C,3));
+    const hm=new THREE.PointsMaterial({map:glowT,size:2.8,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false});
+    noelG.add(new THREE.Points(hg,hm));bulbSets.push([m,hm]);
+  }
+}
+// flocons
+const SN=IS_TV?450:800,snowB=Array.from({length:SN},()=>[R(64),R(36),R(64),R(3.5,6.5),R(6.3)]),snowA=new Float32Array(SN*3),snowG=new THREE.BufferGeometry();
+snowG.setAttribute('position',new THREE.BufferAttribute(snowA,3));
+const snowF=new THREE.Points(snowG,new THREE.PointsMaterial({map:glowT,size:.34,color:0xffffff,transparent:true,opacity:.9,depthWrite:false}));snowF.frustumCulled=false;scene.add(snowF);
+const wrap=(v,n)=>((v%n)+n)%n;
+
+/* ---------- Noël : bonnets ---------- */
+function hat(m,kind){
+  const h=m&&m.userData.head;if(!h)return;
+  if(!h.userData.hat){
+    const q={rat:[.18,.21,.02],cat:[.21,.2,-.01],human:[1.06,.78,-.12]}[kind],r=q[0],g=new THREE.Group();
+    mesh(new THREE.ConeGeometry(r*.98,r*1.5,20),redM,0,r*.75,0,g);
+    const tip=mesh(new THREE.ConeGeometry(r*.4,r*1.1,14),redM,r*.3,r*1.4,-r*.1,g);tip.rotation.z=-1;
+    const b=mesh(new THREE.TorusGeometry(r*.95,r*.2,8,24),furW,0,r*.05,0,g);b.rotation.x=Math.PI/2;
+    ball(r*.27,furW,r*.82,r*1.66,-r*.1,g,12);
+    g.position.set(0,q[1],q[2]);g.rotation.set(-.16,0,-.1);h.add(g);h.userData.hat=g;
+  }
+  h.userData.hat.visible=!!opt.noel;
+}
+function dressUp(){hat(rat.m,isCat()?'cat':'rat');hat(cat.m,'cat');people.forEach(h=>hat(h.m,'human'));family.forEach(f=>hat(f.m,'rat'));}
+const buildBase=buildRat;buildRat=function(){buildBase();dressUp();};
+const familyBase=syncFamily;syncFamily=function(){familyBase();dressUp();};
+
+/* ---------- Noël : chasse aux 10 cadeaux ---------- */
+const GIFTS=[[-34,4.4,-109.5],[-9,.07,-103],[25,7.6,-117.5],[-40,6.4,-160],[50,.07,-150],[12,.07,-165],[-56,.07,-160],[10,0,-69],[50,0,-205],[80,0,95]].map((p,i)=>{
+  const g=gift(.95,[0xb01c28,0x1f5c9a,0x2d7a48][i%3],p[0],p[1],p[2],noelG),s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowT,color:0xffd070,transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
+  s.position.y=.5;s.scale.setScalar(3.6);g.add(s);return{g,p};});
+const xg=document.createElement('div');xg.id='xg';$('hud').appendChild(xg);
+function showGifts(){const l=S.gifts||[];GIFTS.forEach((q,i)=>q.g.visible=!l.includes(i));xg.textContent=opt.noel?`Cadeaux de Noël : ${l.length} / ${GIFTS.length}`:'';}
+function carol(v){ // Jingle Bells, air traditionnel
+  const E=659,G=784,C=523,D=587,F=698;
+  [[E,0],[E,1],[E,2],[E,4],[E,5],[E,6],[E,8],[G,9],[C,10],[D,11.5],[E,12],[F,16],[F,17],[F,18],[F,19.5],[F,20],[E,21],[E,22],[E,23.5],[E,24],[D,25],[D,26],[E,27],[D,28],[G,30]].forEach(n=>{tone(n[0]*2,n[0]*2,.5,v,'triangle',n[1]*.22);tone(n[0]*4,n[0]*4,.25,v*.35,'sine',n[1]*.22);});
+}
+let carolT=0;
+function giftTick(){
+  if(mode!=='play'||isCat()||rat.down||rat.out)return;
+  const l=S.gifts||(S.gifts=[]);
+  GIFTS.forEach((q,i)=>{
+    if(!q.g.visible)return;q.g.rotation.y=T*1.1+i;q.g.position.y=q.p[1]+.15+Math.sin(T*2+i)*.12;
+    if(Math.hypot(q.p[0]-rat.x,q.p[2]-rat.z)<2.1&&Math.abs(q.p[1]-rat.y)<2){
+      l.push(i);S.food=Math.min(100,S.food+12);S.hp=Math.min(100,S.hp+12);sfx.good();showGifts();
+      if(l.length===GIFTS.length){if(!NET.on)S.stock+=60;say(NET.on?'Tous les cadeaux trouvés ! Joyeux Noël !':'Tous les cadeaux trouvés ! 60 réserves pour la colonie. Joyeux Noël !',6);carol(.08);carolT=T+60;}
+      else say(`Cadeau trouvé : ${l.length} / ${GIFTS.length}`);
+      saveGame();
+    }
+  });
+  if(T>carolT&&Math.hypot(rat.x-TX,rat.z-TZ)<22){carolT=T+50;carol(.035);}
+}
+const startBase=start;
+start=function(s){startBase(s);S.gifts=S.gifts||[];showGifts();if(opt.noel){carol(.05);carolT=T+40;}};
+
+/* ---------- Activation et boucle ---------- */
+function applyNoel(){
+  const on=!!opt.noel;noelG.visible=on;snowU.value=on?1:0;scene.fog.near=on?75:120;scene.fog.far=on?350:420;
+  noelCols.forEach(c=>c.off=!on);noelCells.forEach(k=>gridB[k]=on?1:0);dressUp();showGifts();
+}
+{
+  const b=document.createElement('button');b.type='button';b.className='big alt';
+  const txt=()=>b.textContent='Mode Noël : '+(opt.noel?'activé':'désactivé');txt();
+  b.onclick=()=>{opt.noel=!opt.noel;saveOpt();txt();applyNoel();};
+  document.querySelector('.pan[data-t="Jouer"]').appendChild(b);
+}
+const timeBase=setTime;
+setTime=function(h,inside,focus){
+  if(opt.noel)raining=false;
+  timeBase(h,inside,focus);
+  if(isTvMode())tvTick(performance.now());
+  snowF.visible=!!opt.noel&&inside<.5;
+  if(!opt.noel)return;
+  bulbSets.forEach(([m,hm],i)=>{const k=.5+.5*Math.sin(T*2.2+i*2.1);m.color.setScalar(.7+k*1.1);hm.opacity=(.2+k*.55)*(.35+.65*Math.max(nightK,inside));});
+  if(snowF.visible){
+    const c=camera.position;
+    for(let i=0;i<SN;i++){const p=snowB[i],j=i*3;
+      snowA[j]=c.x-32+wrap(p[0]+Math.sin(T*.7+p[4])*1.4+T*1.2-c.x,64);snowA[j+1]=wrap(p[1]-T*p[3],36);snowA[j+2]=c.z-32+wrap(p[2]+Math.cos(T*.6+p[4])*1.2-c.z,64);}
+    snowG.attributes.position.needsUpdate=true;
+  }
+  giftTick();
+};
+applyNoel();
+/* ================= BLOC TÉLÉ LG + NOËL : FIN ================= */
 buildRat();syncFamily();setupRender();refresh();
 requestAnimationFrame(frame);
 </script>
